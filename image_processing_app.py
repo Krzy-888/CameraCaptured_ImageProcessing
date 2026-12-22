@@ -1,10 +1,7 @@
 # Modules Download
 import streamlit as st
 import cv2
-import av
-import threading
-from streamlit_webrtc import webrtc_streamer, VideoProcessorBase
-
+import numpy as np
 # Processing Functions
 def do_nothing(img):
      return img
@@ -33,34 +30,6 @@ def convolution_blur(img,kernelsize):
         processed = cv2.blur(img, kernelsizes[kernelsize])
         return processed
 
-# Video Processong Class
-class VideoProcessor(VideoProcessorBase):
-    def __init__(self):
-        self.option = 'None'
-        self.parameter = None
-        self.lock = threading.Lock()
-
-    def update_settings(self, option, parameter):
-        with self.lock:
-            self.option = option
-            self.parameter = parameter
-
-    def recv(self, frame):
-        img = frame.to_ndarray(format="bgr24")
-        with self.lock:
-            option = self.option
-            parameter = self.parameter
-        if parameter is None:
-            processed = processing_functions[option](img)
-        else:
-            processed = processing_functions[option](
-                img, parameter
-            )
-        return av.VideoFrame.from_ndarray(
-            processed,
-            format="bgr24"
-        )
-             
 # Menu arrays and dictionaries
 processing_options = [
     'None',
@@ -86,33 +55,28 @@ procesinng_parameters = {
 option = None
 
 # Streamlit UI
-st.title("Kamera - przetwarzanie na żywo")
-ctx = webrtc_streamer(
-    key="camera",
-    video_processor_factory=VideoProcessor,
-    media_stream_constraints={
-        "video": True,
-        "audio": False
-    },
-        rtc_configuration={
-    "iceServers": [
-        {
-            "urls": [
-                "stun:stun.l.google.com:19302"
-            ]
-        }
-        ]
-    },
-    async_processing=True
-)
-
+st.title("Camera Capture - Image Processing")
+enable = st.checkbox("Enable camera")
+picture = st.camera_input("Take a picture",disabled=not enable)
 
 ProcessingOption_SelectBox = st.selectbox('Process',processing_options)
 
 if procesinng_parameters.get(ProcessingOption_SelectBox):
     option = st.selectbox('Param',procesinng_parameters[ProcessingOption_SelectBox])
-if ctx.video_processor:
-    ctx.video_processor.update_settings(
-        ProcessingOption_SelectBox,
-        option
+
+if picture:
+    bytes_data = picture.getvalue()
+    img = cv2.imdecode(
+        np.frombuffer(bytes_data, np.uint8),
+        cv2.IMREAD_COLOR
+    )
+    if option is None:
+        processed = processing_functions[ProcessingOption_SelectBox](img)
+    else:
+        processed = processing_functions[ProcessingOption_SelectBox](
+            img, option
+        )
+    st.image(
+        cv2.cvtColor(processed, cv2.COLOR_BGR2RGB),
+        use_container_width=True
     )
